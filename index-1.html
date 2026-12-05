@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coloured Book</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@800;900&display=swap">
+<style>
+:root{--bg:#FBF6EA;--card:#FFFFFF;--ink:#2A1A14;--muted:#6E5B50;--line:#E8DCC4;--gold:#D9962B;--crim:#9E1F44;--on-crim:#FFFFFF;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1B1210;--card:#271B18;--ink:#F6EBDD;--muted:#BFAE9F;--line:#3E2D27;--gold:#F2C14E;--crim:#E0587C;--on-crim:#1B1210;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1B1210;--card:#271B18;--ink:#F6EBDD;--muted:#BFAE9F;--line:#3E2D27;--gold:#F2C14E;--crim:#E0587C;--on-crim:#1B1210;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+.bar{max-width:640px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
+.brand{font-family:"Playfair Display",Georgia,serif;font-weight:900;font-size:24px;color:var(--gold);flex:1}
+.grid{max-width:1100px;margin:0 auto;padding:16px;display:grid;grid-template-columns:280px minmax(0,1fr) 280px;gap:16px;align-items:start}.grid.solo{grid-template-columns:minmax(0,640px);justify-content:center}.grid.solo aside{display:none}@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}#app{order:-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{font-family:"Playfair Display",Georgia,serif;margin:0 0 4px;font-size:22px}
+.muted{color:var(--muted);font-size:14px}
+.row{display:flex;align-items:center;gap:12px}
+.av{width:44px;height:44px;border-radius:50%;background:var(--crim);color:var(--on-crim);display:grid;place-items:center;font-weight:700;flex:none}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button.p{background:var(--crim);color:var(--on-crim);border-color:var(--crim);font-weight:600}
+button.on{color:var(--crim);border-color:var(--crim);font-weight:600}
+input,textarea{font:inherit;width:100%;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:80px;resize:vertical}
+.acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.cm{margin-top:10px;padding-left:12px;border-left:3px solid var(--gold)}
+.badge{font-size:12px;background:var(--gold);color:#2A1A14;border-radius:8px;padding:1px 8px;margin-left:6px}
+.note{font-size:13px;color:var(--muted);text-align:center;margin:20px 0}
+.err{color:var(--crim);font-size:14px}
+.pill{background:var(--crim);color:var(--on-crim);border-radius:10px;font-size:12px;padding:1px 7px;margin-left:6px;vertical-align:middle}.li{padding:10px 0;border-top:1px solid var(--line)}.unread{font-weight:700}.sm{min-height:40px;padding:0 12px;font-size:14px}.bub{max-width:85%;padding:8px 12px;border-radius:14px;background:var(--bg);margin:6px 0;overflow-wrap:anywhere}.bub.me{margin-left:auto;background:var(--crim);color:var(--on-crim)}.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+<header><div class="bar"><svg width="56" height="36" viewBox="320 24 320 196" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF0B0"/><stop offset=".5" stop-color="#F2C14E"/><stop offset="1" stop-color="#D9962B"/></linearGradient></defs><path d="M330 132 L338 190 C400 180 450 190 480 212 C510 190 560 180 622 190 L630 132Z" fill="#9E1F44"/><path d="M480 168C440 136 390 124 345 130L350 180C400 172 440 180 480 202Z" fill="#FFF3CF" stroke="#8A5A12" stroke-width="5"/><path d="M480 168C520 136 570 124 615 130L610 180C560 172 520 180 480 202Z" fill="#FFF3CF" stroke="#8A5A12" stroke-width="5"/><path d="M500 172C520 112 565 62 628 32C612 84 572 134 500 172Z" fill="url(#g)" stroke="#8A5A12" stroke-width="5"/></svg><span class="brand">Coloured Book</span><button id="out" hidden>Leave</button></div></header>
+<main class="grid" id="grid"><aside id="left"></aside><section id="app"></section><aside id="right"></aside></main>
+<script>
+var T='',D={me:null,posts:[],people:[],notes:{items:[],unread:0},inbox:[],chat:null},ERR='';
+try{T=localStorage.getItem('cb-token')||''}catch(e){}
+function h(t,p){var e=document.createElement(t);p=p||{};for(var k in p){if(k==='on')for(var v in p.on)e.addEventListener(v,p.on[v]);else if(k==='text')e.textContent=p.text;else e.setAttribute(k,p[k])}
+for(var i=2;i<arguments.length;i++)if(arguments[i])e.appendChild(arguments[i]);return e}
+function ago(ts){var m=Math.round((Date.now()-ts)/60000);return m<1?'Just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
+function av(n){return h('div',{'class':'av','aria-hidden':'true',text:n.charAt(0).toUpperCase()})}
+function pill(n){return n?h('span',{'class':'pill',text:String(n)}):null}
+async function api(p,m,b){var r=await fetch('/api/'+p,{method:m||'GET',headers:{'content-type':'application/json',authorization:'Bearer '+T},body:b?JSON.stringify(b):undefined});var d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Something went wrong');return d}
+function setT(t){T=t;try{localStorage.setItem('cb-token',t)}catch(e){}}
+async function load(){if(T){try{D.me=await api('me');D.posts=await api('feed');D.people=await api('people');if(D.chat)D.chat.msgs=await api('messages/'+D.chat.id);D.notes=await api('notifications');D.inbox=await api('inbox')}catch(e){setT('');D.me=null}}render()}
+async function act(p,m,b){try{await api(p,m,b);ERR=''}catch(e){ERR=e.message}await load()}
+async function auth(kind,n,pw){try{var d=await api(kind,'POST',{name:n,password:pw});setT(d.token);ERR=''}catch(e){ERR=e.message}await load()}
+async function openChat(id,n){D.chat={id:id,dn:n,msgs:[]};await load();document.getElementById('left').scrollIntoView({behavior:'smooth'})}
+function render(){var app=document.getElementById('app'),L=document.getElementById('left'),R=document.getElementById('right');app.textContent='';L.textContent='';R.textContent='';
+document.getElementById('grid').classList.toggle('solo',!D.me);document.getElementById('out').hidden=!D.me;
+if(!D.me){var n=h('input',{placeholder:'Your name',maxlength:'40','aria-label':'Your name',autocomplete:'username'}),w=h('input',{type:'password',placeholder:'Password (8+ characters)','aria-label':'Password',autocomplete:'current-password',style:'margin-top:10px'});
+app.appendChild(h('div',{'class':'card'},h('h2',{text:'Join the community'}),h('p',{'class':'muted',text:'Follow the Coloured Conscious, post, like and comment.'}),n,w,ERR?h('p',{'class':'err',text:ERR}):null,
+h('div',{'class':'acts'},h('button',{'class':'p',on:{click:function(){auth('signup',n.value,w.value)}},text:'Join'}),h('button',{on:{click:function(){auth('login',n.value,w.value)}},text:'Log in'}))));return}
+var ow=D.people.filter(function(q){return q.is_owner})[0];
+if(ow)app.appendChild(h('div',{'class':'card'},h('div',{'class':'row',style:'flex-wrap:wrap'},av(ow.dn),h('div',{style:'flex:1;min-width:160px'},h('h2',{text:ow.dn}),h('span',{'class':'muted',text:ow.followers+' followers'})),
+ow.id!==D.me.id?h('button',{'class':ow.following?'on':'p',on:{click:function(){act('follow/'+ow.id,'POST')}},text:ow.following?'Following':'Follow the Coloured Conscious'}):h('span',{'class':'muted',text:'This is your page'}))));
+if(ERR)app.appendChild(h('p',{'class':'err',text:ERR}));
+var ta=h('textarea',{placeholder:'What is on your mind, '+D.me.dn+'?','aria-label':'Write a post'});
+app.appendChild(h('div',{'class':'card'},ta,h('div',{'class':'acts'},h('button',{'class':'p',on:{click:function(){act('posts','POST',{body:ta.value})}},text:'Post'}))));
+if(!D.posts.length)app.appendChild(h('p',{'class':'note',text:'No posts yet. Be the first to share something.'}));
+D.posts.forEach(function(p){var ci=h('input',{placeholder:'Write a comment','aria-label':'Write a comment'});
+var add=function(){act('posts/'+p.id+'/comments','POST',{body:ci.value})};ci.addEventListener('keydown',function(e){if(e.key==='Enter')add()});
+var cs=h('div',{});p.comments.forEach(function(c){cs.appendChild(h('div',{'class':'cm'},h('strong',{text:c.dn+' '}),h('span',{text:c.body})))});
+var acts=h('div',{'class':'acts'},h('button',{'class':p.liked?'on':'',on:{click:function(){act('posts/'+p.id+'/like','POST')}},text:(p.liked?'Liked':'Like')+' ('+p.likes+')'}));
+if(p.mine||D.me.is_owner)acts.appendChild(h('button',{on:{click:function(){if(confirm('Delete this post?'))act('posts/'+p.id,'DELETE')}},text:'Delete'}));
+app.appendChild(h('div',{'class':'card'},h('div',{'class':'row'},av(p.dn),h('div',{},h('strong',{text:p.dn}),p.is_owner?h('span',{'class':'badge',text:'Author'}):null,h('div',{'class':'muted',text:ago(p.created)}))),h('p',{text:p.body}),acts,cs,h('div',{'class':'acts'},ci,h('button',{on:{click:add},text:'Send'}))))});
+var nc=h('div',{'class':'card'},h('h2',{text:'Notifications'},pill(D.notes.unread)));
+if(!D.notes.items.length)nc.appendChild(h('p',{'class':'muted',text:'Nothing new yet.'}));
+D.notes.items.forEach(function(x){nc.appendChild(h('div',{'class':'li'+(x.read?'':' unread')},h('div',{text:x.text}),h('div',{'class':'muted',text:ago(x.created)})))});
+if(D.notes.unread)nc.appendChild(h('div',{'class':'acts'},h('button',{on:{click:function(){act('notifications/read','POST')}},text:'Mark all as read'})));
+L.appendChild(nc);
+if(D.chat){var c=D.chat,mi=h('input',{placeholder:'Write a message','aria-label':'Write a message'}),send=function(){act('messages/'+c.id,'POST',{body:mi.value})};mi.addEventListener('keydown',function(e){if(e.key==='Enter')send()});
+var cc=h('div',{'class':'card'},h('div',{'class':'row'},h('button',{'class':'sm',on:{click:function(){D.chat=null;render()}},text:'Back'}),h('strong',{text:c.dn})));
+if(!c.msgs.length)cc.appendChild(h('p',{'class':'muted',text:'No messages yet. Say hello.'}));
+c.msgs.forEach(function(x){cc.appendChild(h('div',{'class':'bub'+(x.mine?' me':''),text:x.body}))});
+cc.appendChild(h('div',{'class':'acts'},mi,h('button',{'class':'p',on:{click:send},text:'Send'})));L.appendChild(cc)}
+else{var ic=h('div',{'class':'card'},h('h2',{text:'Inbox'},pill(D.inbox.reduce(function(a,c){return a+c.unread},0))));
+if(!D.inbox.length)ic.appendChild(h('p',{'class':'muted',text:'No messages yet. Tap Message beside a friend.'}));
+D.inbox.forEach(function(c){ic.appendChild(h('div',{'class':'li'},h('button',{style:'width:100%;text-align:left;border-radius:12px;height:auto;padding:8px 12px',on:{click:function(){openChat(c.id,c.dn)}}},h('div',{'class':c.unread?'unread':'',text:c.dn},pill(c.unread)),h('div',{'class':'muted clip',text:c.last||''}))))});
+L.appendChild(ic)}
+var fr=D.people.filter(function(q){return q.id!==D.me.id}),rc=h('div',{'class':'card'},h('h2',{text:'Friends ('+fr.length+')'}));
+if(!fr.length)rc.appendChild(h('p',{'class':'muted',text:'People who join will appear here.'}));
+fr.forEach(function(q){rc.appendChild(h('div',{'class':'row li',style:'flex-wrap:wrap'},av(q.dn),h('div',{style:'flex:1;min-width:100px',text:q.dn}),
+h('button',{'class':'sm'+(q.following?' on':''),on:{click:function(){act('follow/'+q.id,'POST')}},text:q.following?'Following':'Follow'}),
+h('button',{'class':'sm',on:{click:function(){openChat(q.id,q.dn)}},text:'Message'})))});
+R.appendChild(rc)}
+document.getElementById('out').addEventListener('click',function(){setT('');D.me=null;D.chat=null;render()});
+load();
+</script>
+</body>
+</html>
