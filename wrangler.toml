@@ -9,4 +9,4 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "coloured-book"
-database_id = "REPLACE_WITH_YOUR_D1_ID"
+database_id = "1079a6e9-f724-4239-b6ac-7ce6f9de90dd"
