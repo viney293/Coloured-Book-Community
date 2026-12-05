@@ -1,7 +1,23 @@
+const SCHEMA = [
+ "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, hash TEXT NOT NULL, salt TEXT NOT NULL, is_owner INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created INTEGER NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS posts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS likes (post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (post_id, user_id))",
+ "CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, post_id INTEGER NOT NULL, user_id INTEGER NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS follows (follower_id INTEGER NOT NULL, followee_id INTEGER NOT NULL, PRIMARY KEY (follower_id, followee_id))",
+ "CREATE INDEX IF NOT EXISTS idx_comments_post ON comments(post_id)",
+ "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0)",
+ "CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, text TEXT NOT NULL, created INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0)",
+ "CREATE INDEX IF NOT EXISTS idx_messages_to ON messages(to_id)",
+ "CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)"
+];
+let setup = null;
+const ready = env => setup || (setup = env.DB.batch(SCHEMA.map(q => env.DB.prepare(q))));
 const J = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json' } });
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const dn = r => (r.is_owner ? 'The Coloured Conscious' : r.name);
 const clean = (s, n) => String(s || '').trim().slice(0, n);
+const notify = (env, uid, text) => env.DB.prepare('INSERT INTO notifications(user_id,text,created) VALUES(?,?,?)').bind(uid, text, Date.now()).run();
 
 async function hashPw(pw, salt) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
@@ -22,6 +38,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname, m = req.method;
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try { await ready(env); } catch (e) { setup = null; return J({ error: 'Database setup failed. Check the database ID.' }, 500); }
     const body = m === 'POST' ? await req.json().catch(() => ({})) : {};
     const DB = env.DB;
 
@@ -71,17 +88,48 @@ export default {
       return J({ ok: true });
     }
 
+    if (p === '/api/notifications') {
+      const items = (await DB.prepare('SELECT id,text,created,read FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 30').bind(me.id).all()).results;
+      const unread = (await DB.prepare('SELECT COUNT(*) c FROM notifications WHERE user_id=? AND read=0').bind(me.id).first()).c;
+      return J({ items, unread });
+    }
+    if (m === 'POST' && p === '/api/notifications/read') {
+      await DB.prepare('UPDATE notifications SET read=1 WHERE user_id=?').bind(me.id).run();
+      return J({ ok: true });
+    }
+    if (p === '/api/inbox') {
+      const r = await DB.prepare('SELECT u.id,u.name,u.is_owner,(SELECT body FROM messages WHERE (from_id=u.id AND to_id=?1) OR (from_id=?1 AND to_id=u.id) ORDER BY id DESC LIMIT 1) last,(SELECT COUNT(*) FROM messages WHERE from_id=u.id AND to_id=?1 AND read=0) unread FROM users u WHERE u.id IN (SELECT CASE WHEN from_id=?1 THEN to_id ELSE from_id END FROM messages WHERE from_id=?1 OR to_id=?1) ORDER BY (SELECT MAX(id) FROM messages WHERE (from_id=u.id AND to_id=?1) OR (from_id=?1 AND to_id=u.id)) DESC LIMIT 50').bind(me.id).all();
+      return J(r.results.map(x => ({ id: x.id, dn: dn(x), last: x.last, unread: x.unread })));
+    }
+
     let x;
+    if ((x = p.match(/^\/api\/messages\/(\d+)$/))) {
+      const id = +x[1];
+      if (m === 'POST') {
+        const t = clean(body.body, 2000);
+        if (!t) return J({ error: 'Write a message first.' }, 400);
+        if (id === me.id) return J({ error: 'You cannot message yourself.' }, 400);
+        if (!(await DB.prepare('SELECT 1 a FROM users WHERE id=?').bind(id).first())) return J({ error: 'Person not found.' }, 404);
+        await DB.prepare('INSERT INTO messages(from_id,to_id,body,created) VALUES(?,?,?,?)').bind(me.id, id, t, Date.now()).run();
+        return J({ ok: true });
+      }
+      await DB.prepare('UPDATE messages SET read=1 WHERE from_id=? AND to_id=?').bind(id, me.id).run();
+      const r = await DB.prepare('SELECT from_id,body,created FROM messages WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) ORDER BY id DESC LIMIT 100').bind(me.id, id, id, me.id).all();
+      return J(r.results.reverse().map(z => ({ mine: z.from_id === me.id, body: z.body, created: z.created })));
+    }
     if ((x = p.match(/^\/api\/posts\/(\d+)\/like$/)) && m === 'POST') {
       const id = +x[1];
       const had = await DB.prepare('SELECT 1 a FROM likes WHERE post_id=? AND user_id=?').bind(id, me.id).first();
       await DB.prepare(had ? 'DELETE FROM likes WHERE post_id=? AND user_id=?' : 'INSERT INTO likes(post_id,user_id) VALUES(?,?)').bind(id, me.id).run();
+      if (!had) { const o = await DB.prepare('SELECT user_id FROM posts WHERE id=?').bind(id).first(); if (o && o.user_id !== me.id) await notify(env, o.user_id, dn(me) + ' liked your post'); }
       return J({ ok: true });
     }
     if ((x = p.match(/^\/api\/posts\/(\d+)\/comments$/)) && m === 'POST') {
       const t = clean(body.body, 1000);
       if (!t) return J({ error: 'Write a comment first.' }, 400);
       await DB.prepare('INSERT INTO comments(post_id,user_id,body,created) VALUES(?,?,?,?)').bind(+x[1], me.id, t, Date.now()).run();
+      const o = await DB.prepare('SELECT user_id FROM posts WHERE id=?').bind(+x[1]).first();
+      if (o && o.user_id !== me.id) await notify(env, o.user_id, dn(me) + ' commented on your post');
       return J({ ok: true });
     }
     if ((x = p.match(/^\/api\/posts\/(\d+)$/)) && m === 'DELETE') {
@@ -96,6 +144,7 @@ export default {
       if (id === me.id) return J({ error: 'You cannot follow yourself.' }, 400);
       const had = await DB.prepare('SELECT 1 a FROM follows WHERE follower_id=? AND followee_id=?').bind(me.id, id).first();
       await DB.prepare(had ? 'DELETE FROM follows WHERE follower_id=? AND followee_id=?' : 'INSERT INTO follows(follower_id,followee_id) VALUES(?,?)').bind(me.id, id).run();
+      if (!had) await notify(env, id, dn(me) + ' started following you');
       return J({ ok: true });
     }
     return J({ error: 'Not found.' }, 404);
